@@ -140,6 +140,58 @@ function loadFolder(fileList) {
     return n;
 }
 
+// ------------------------------------------------------------ pack Yo-kai
+// Le pack est téléchargé et décompressé par l'application (Rust), dans son dossier de données.
+const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' };
+
+function packStatus(text, isError) {
+    const p = document.getElementById('packStatus');
+    p.hidden = !text;
+    p.textContent = text || '';
+    p.classList.toggle('pack-error', !!isError);
+}
+
+async function loadYokaiPack() {
+    const tauri = window.__TAURI__;
+    if (!tauri || !tauri.core) {
+        return;
+    }
+    const btn = document.getElementById('btn-yokai');
+    btn.disabled = true;
+    const unlisten = await tauri.event.listen('pack-progress', (ev) => packStatus(ev.payload.text));
+    try {
+        const count = await tauri.core.invoke('pack_count');
+        packStatus(count > 0 ? 'Ouverture du pack…' : 'Téléchargement du pack…');
+        const names = await tauri.core.invoke('pack_install');
+        const files = new Array(names.length);
+        let done = 0;
+        let next = 0;
+        const worker = async () => {
+            while (next < names.length) {
+                const i = next++;
+                const name = names[i];
+                const bytes = await tauri.core.invoke('pack_read', { name });
+                const ext = name.split('.').pop().toLowerCase();
+                const file = new File([bytes], name, { type: MIME[ext] || '' });
+                Object.defineProperty(file, 'webkitRelativePath', { value: 'yokai/' + name });
+                files[i] = file;
+                done++;
+                if (done % 25 === 0 || done === names.length) {
+                    packStatus('Chargement des images… ' + done + ' / ' + names.length);
+                }
+            }
+        };
+        await Promise.all(Array.from({ length: 8 }, worker));
+        loadFolder(files);
+        packStatus(names.length + ' images du pack Yo-kai chargées.');
+    } catch (e) {
+        packStatus('Pack Yo-kai : ' + e, true);
+    } finally {
+        unlisten();
+        btn.disabled = false;
+    }
+}
+
 function resetAll() {
     if (!confirm('Remettre toutes les images dans les non classés ?')) {
         return;
@@ -202,6 +254,11 @@ document.onreadystatechange = () => {
         ev.target.value = '';
         refreshPoolCount();
     });
+    if (window.__TAURI__ && window.__TAURI__.core) {
+        const yokai = document.getElementById('btn-yokai');
+        yokai.hidden = false;
+        yokai.addEventListener('click', loadYokaiPack);
+    }
     document.getElementById('poolSearch').addEventListener('input', (ev) => filterPool(ev.target.value));
 
     // lâcher des images n'importe où sur la page : elles vont dans les non classés

@@ -7,6 +7,7 @@ Application Windows pour faire des tier lists d'images : on choisit un dossier, 
 - Installer avec le [Launcher](https://github.com/Kymoa/launcher) (bouton **Installer**), ou télécharger `TierList.exe` dans les [versions](https://github.com/Kymoa/tierlist/releases).
 - Choisir un dossier d'images : elles restent où elles sont, rien n'est copié.
 - Le placement des images est mémorisé par l'application (stockage local de la fenêtre).
+- Bouton **Télécharger le pack Yo-kai** : télécharge une fois un pack d'images dans le dossier de données de l'appli, puis l'ouvre.
 - Export PNG : fenêtre « Enregistrer sous ».
 - Besoin d'internet : le style (Bootstrap) et les icônes (Font Awesome) sont chargés depuis un CDN.
 

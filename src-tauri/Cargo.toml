@@ -1,6 +1,6 @@
 [package]
 name = "tierlist-app"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tier list d'images"
 edition = "2021"
 
@@ -10,6 +10,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [profile.dev]
 debug = "line-tables-only"
