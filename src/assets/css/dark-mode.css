@@ -1,0 +1,12 @@
+/* Thème sombre : page grise très foncée, panneaux sombres (les lignes sont déjà noires). */
+body.dark-mode { --bg: #1b1b1b; --panel: #262626; --line: #3a3a3a; --text: #f0f0f0; --dim: #b5b5b5; --pool: #2b2b2b; }
+body.dark-mode .btn-quiet { background: #3a3a3a; color: #f0f0f0; }
+body.dark-mode .btn-quiet:hover { background: #4a4a4a; color: #fff; }
+body.dark-mode .btn-danger-quiet { background: transparent; color: #ff9a94; border-color: #5c3a37; }
+body.dark-mode .form-control, body.dark-mode .form-select { background-color: #333; color: #f0f0f0; border-color: #555; }
+body.dark-mode .form-select option { background: #333; }
+body.dark-mode .search input { background: #333; color: #f0f0f0; border-color: #555; }
+body.dark-mode .modal-content { background: #262626; color: #f0f0f0; }
+body.dark-mode .modal-header, body.dark-mode .modal-footer { border-color: #3a3a3a; }
+body.dark-mode .btn-close { filter: invert(1); }
+body.dark-mode kbd { background: #3a3a3a; color: #eee; border-color: #555; }

@@ -1,0 +1,29 @@
+name: Publication
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Vérifie que l'étiquette correspond à la version
+        shell: bash
+        run: |
+          grep -q "^version = \"${GITHUB_REF_NAME#v}\"" src-tauri/Cargo.toml
+          grep -q "\"version\": \"${GITHUB_REF_NAME#v}\"" src-tauri/tauri.conf.json
+      - name: Compilation
+        run: cargo build --release --locked --manifest-path src-tauri/Cargo.toml
+      - name: Publication
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp src-tauri/target/release/tierlist-app.exe TierList.exe
+          gh release create "$GITHUB_REF_NAME" TierList.exe --title "Tier list $GITHUB_REF_NAME" --generate-notes
