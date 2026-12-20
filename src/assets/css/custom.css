@@ -10,7 +10,7 @@
     --pool: #262626;
     --blue: #1f6fe5;
     --blue-hover: #1859b8;
-    --tile: 84px;
+    --tile: 96px;
 }
 
 html, body { min-height: 100%; }
@@ -82,7 +82,7 @@ kbd { background: #eee; color: #222; border: 1px solid #bbb; border-radius: 3px;
 .drop-hot { background-color: #3a3a3a !important; outline: 3px dashed #ffd24d; outline-offset: -3px; }
 
 /* images : carrées, collées les unes aux autres */
-.tlm-img { width: var(--tile); height: var(--tile); object-fit: cover; margin: 0; border-radius: 0; background: #444; cursor: grab; vertical-align: top; }
+.tlm-img { width: var(--tile); height: var(--tile); object-fit: contain; margin: 0; border-radius: 0; background: #444; cursor: grab; vertical-align: top; }
 .tlm-img:hover { outline: 3px solid #fff; outline-offset: -3px; }
 .tlm-img.tlm-stretch { object-fit: fill; }
 .tlm-img.tlm-dragging { opacity: .3; }

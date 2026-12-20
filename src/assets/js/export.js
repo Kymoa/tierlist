@@ -50,8 +50,13 @@ function export2image() {
             if (stretch) {
                 ctx.drawImage(img, x, yy, side, side);
             } else {
-                const s = Math.min(iw, ih);
-                ctx.drawImage(img, (iw - s) / 2, (ih - s) / 2, s, s, x, yy, side, side);
+                // image entière, centrée dans la case (comme à l'écran)
+                const k2 = Math.min(side / iw, side / ih);
+                const dw = iw * k2;
+                const dh = ih * k2;
+                ctx.fillStyle = '#444';
+                ctx.fillRect(x, yy, side, side);
+                ctx.drawImage(img, x + (side - dw) / 2, yy + (side - dh) / 2, dw, dh);
             }
         });
         ctx.fillStyle = bg;
