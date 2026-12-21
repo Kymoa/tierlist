@@ -114,6 +114,30 @@ fn download(url: &str, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Taille du zip en ligne (requête d'un seul octet, redirections suivies), si joignable.
+fn remote_size(url: &str) -> Option<u64> {
+    let mut cmd = Command::new("curl.exe");
+    cmd.args(["-L", "--silent", "--connect-timeout", "10", "--max-time", "20", "-r", "0-0", "-D", "-", "-o", "NUL"]).arg(url);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let out = cmd.output().ok()?;
+    parse_total_size(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// Dernier `Content-Range: bytes 0-0/TOTAL` d'un texte d'en-têtes HTTP.
+fn parse_total_size(headers: &str) -> Option<u64> {
+    headers
+        .lines()
+        .filter_map(|l| {
+            let (name, value) = l.split_once(':')?;
+            name.trim().eq_ignore_ascii_case("content-range").then(|| value.rsplit('/').next()?.trim().parse::<u64>().ok())?
+        })
+        .next_back()
+}
+
 #[derive(Clone, serde::Serialize)]
 struct Step {
     text: String,
@@ -128,8 +152,17 @@ fn install_pack(app: &AppHandle) -> Result<usize, String> {
     let root = data_dir(app)?;
     let dir = root.join(PACK_DIR);
     let ready = list_images(&dir).len();
+    let url = std::env::var("TIERLIST_PACK_URL").unwrap_or_else(|_| PACK_URL.to_string());
+    let size_file = root.join("yokai.size");
+    let mut update = false;
     if ready > 0 {
-        return Ok(ready);
+        // Pack déjà là : on ne le retélécharge que si celui en ligne a changé (taille différente).
+        let known: Option<u64> = fs::read_to_string(&size_file).ok().and_then(|t| t.trim().parse().ok());
+        match remote_size(&url) {
+            Some(online) if Some(online) != known => update = true,
+            _ => return Ok(ready),
+        }
+        say(app, "Nouveau pack disponible, mise à jour…");
     }
     fs::create_dir_all(&root).map_err(|e| format!("création du dossier de données impossible : {e}"))?;
     let zip_path = root.join("yokai-pack.zip.part");
@@ -137,7 +170,6 @@ fn install_pack(app: &AppHandle) -> Result<usize, String> {
     let _ = fs::remove_file(&zip_path);
     let _ = fs::remove_dir_all(&tmp_dir);
 
-    let url = std::env::var("TIERLIST_PACK_URL").unwrap_or_else(|_| PACK_URL.to_string());
     say(app, "Téléchargement du pack… 0 Mo");
     let result = std::thread::scope(|s| {
         let job = s.spawn(|| download(&url, &zip_path));
@@ -152,15 +184,21 @@ fn install_pack(app: &AppHandle) -> Result<usize, String> {
         say(app, "Décompression du pack…");
         extract_zip(&zip_path, &tmp_dir, |done, total| say(app, format!("Décompression du pack… {done} / {total}")))
     });
+    let zip_size = fs::metadata(&zip_path).map(|m| m.len()).unwrap_or(0);
     let _ = fs::remove_file(&zip_path);
     match result {
         Ok(count) => {
             let _ = fs::remove_dir_all(&dir);
             fs::rename(&tmp_dir, &dir).map_err(|e| format!("installation impossible : {e}"))?;
+            let _ = fs::write(&size_file, zip_size.to_string());
             Ok(count)
         }
         Err(e) => {
             let _ = fs::remove_dir_all(&tmp_dir);
+            // une mise à jour qui échoue ne casse pas le pack déjà installé
+            if update {
+                return Ok(ready);
+            }
             Err(e)
         }
     }
@@ -211,6 +249,13 @@ mod tests {
         assert!(is_image_name("x.JPG"));
         assert!(!is_image_name("notes.txt"));
         assert!(!is_image_name("png"));
+    }
+
+    #[test]
+    fn taille_en_ligne() {
+        let h = "HTTP/2 302\r\nlocation: x\r\n\r\nHTTP/2 206\r\nContent-Range: bytes 0-0/78761406\r\n\r\n";
+        assert_eq!(parse_total_size(h), Some(78_761_406));
+        assert_eq!(parse_total_size("HTTP/2 404\r\n"), None);
     }
 
     #[test]
