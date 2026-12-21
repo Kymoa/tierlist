@@ -3427,7 +3427,7 @@ dependencies = [
 
 [[package]]
 name = "tierlist-app"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "rfd",
  "serde",
