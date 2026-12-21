@@ -132,20 +132,23 @@ function attachDropZone(zone) {
         preventDefault(ev);
         zone.classList.remove('drop-hot');
 
-        const files = toArray(ev.dataTransfer.files).filter(isImage).sort(byName);
+        // Une image déjà dans la page : on la déplace. (Dans la vraie fenêtre, glisser une image
+        // fournit aussi un « fichier » : le tester d'abord, sinon l'image serait copiée au lieu d'être déplacée.)
+        const el = document.getElementById(ev.dataTransfer.getData('text'));
+        const files = el && el.classList.contains('tlm-img') ? [] : toArray(ev.dataTransfer.files).filter(isImage).sort(byName);
         if (files.length !== 0) {
             files.forEach((img) => {
-                loadImageAndAddToDOM(img, false, (el) => {
-                    zone.appendChild(el);
+                loadImageAndAddToDOM(img, false, (node) => {
+                    zone.appendChild(node);
                     refreshPoolCount();
                 });
             });
             return;
         }
-        const el = document.getElementById(ev.dataTransfer.getData('text'));
         if (!el) {
             return;
         }
+        el.classList.remove('tlm-dragging');
         const over = ev.target.closest && ev.target.closest('img');
         if (over && over !== el && zone.contains(over)) {
             // devant l'image visée si on lâche sur sa moitié gauche, derrière sinon
