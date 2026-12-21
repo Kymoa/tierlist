@@ -13,7 +13,28 @@ function rowKeys(tr) {
     return keep ? JSON.parse(tr.dataset.keys || '[]') : toArray(tr.children[1].querySelectorAll('img')).map(keyOf);
 }
 
+// Liste « Double-clic » : une entrée par ligne, on garde la ligne choisie si elle existe encore.
+function refreshActiveTier() {
+    const select = document.getElementById('activeTier');
+    if (!select) {
+        return;
+    }
+    const before = select.value;
+    select.innerHTML = '';
+    toArray(document.querySelectorAll('#tableBody tr')).forEach((tr) => {
+        const option = document.createElement('option');
+        option.value = tr.id;
+        option.textContent = tr.children[0].innerText.trim() || 'Ligne';
+        select.appendChild(option);
+    });
+    if (before && document.getElementById(before)) {
+        select.value = before;
+    }
+    document.querySelectorAll('#tableBody th').forEach((th) => th.classList.toggle('tlm-active', th.parentElement.id === select.value));
+}
+
 function saveState() {
+    refreshActiveTier();
     if (restoring) {
         return;
     }
@@ -172,6 +193,8 @@ document.onreadystatechange = () => {
     applyRowSettings(pending);
     restoring = false;
 
+    document.getElementById('activeTier').addEventListener('change', refreshActiveTier);
+    refreshActiveTier();
     document.getElementById('btn-addrow').addEventListener('click', () => {
         const row = addRow();
         refreshPoolCount();

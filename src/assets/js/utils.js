@@ -49,13 +49,22 @@ function loadImageAndAddToDOM(file, stretch, cb) {
     img.setAttribute('id', 'img' + stringToHash(`${file.name}|${file.size}|${file.lastModified}|${Math.random()}`));
     img.setAttribute('draggable', 'true');
 
-    // double-clic : l'image retourne dans les non classées
+    // double-clic : une image non classée va dans la ligne choisie (« Double-clic »), une image déjà classée retourne dans les non classées
     img.addEventListener('dblclick', (ev) => {
         const pool = document.getElementById('pool');
-        if (pool && !pool.contains(ev.target)) {
-            pool.appendChild(ev.target);
-            refreshPoolCount();
+        if (!pool) {
+            return;
         }
+        if (pool.contains(ev.target)) {
+            const select = document.getElementById('activeTier');
+            const row = select && document.getElementById(select.value);
+            if (row) {
+                row.children[1].appendChild(ev.target);
+            }
+        } else {
+            pool.appendChild(ev.target);
+        }
+        refreshPoolCount();
     });
     img.addEventListener('dragstart', (ev) => {
         ev.dataTransfer.setData('text/plain', ev.target.id);

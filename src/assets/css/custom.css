@@ -210,3 +210,4 @@ body.dark-mode .pack-status.pack-error { color: #ff8a80; }
 .tlm-table th.tlm-label:focus { outline: 3px solid #4d94ff; outline-offset: -3px; }
 .tlm-table td:last-child .icon { cursor: pointer; font-size: 15px; font-weight: 700; }
 .tlm-table td:last-child .icon-del:hover { background: #8a1c1c; }
+.tlm-table th.tlm-label.tlm-active { box-shadow: inset 0 0 0 4px rgba(0, 0, 0, .55); }
