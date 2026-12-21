@@ -66,6 +66,17 @@ function loadImageAndAddToDOM(file, stretch, cb) {
         }
         refreshPoolCount();
     });
+    // Maj + clic : l'image est retirée pour de bon (mémorisée : elle ne revient pas quand on rouvre le dossier ; le fichier sur le disque n'est jamais touché)
+    img.addEventListener('click', (ev) => {
+        if (!ev.shiftKey) {
+            return;
+        }
+        ev.preventDefault();
+        URL.revokeObjectURL(img.src);
+        removeKey(img.dataset.key);
+        img.remove();
+        refreshPoolCount();
+    });
     img.addEventListener('dragstart', (ev) => {
         ev.dataTransfer.setData('text/plain', ev.target.id);
         ev.dataTransfer.effectAllowed = 'move';

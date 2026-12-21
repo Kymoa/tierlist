@@ -83,9 +83,32 @@ function applyPlacements(keysByRow) {
     });
 }
 
+// ------------------------------------------------- images retirées (Maj + clic)
+const REMOVED_KEY = 'tiermaker-removed-v1';
+let removed = new Set();
+try {
+    removed = new Set(JSON.parse(localStorage.getItem(REMOVED_KEY)) || []);
+} catch (e) { /* rien de mémorisé */ }
+
+function saveRemoved() {
+    try {
+        localStorage.setItem(REMOVED_KEY, JSON.stringify([...removed]));
+    } catch (e) { /* stockage plein ou interdit */ }
+    const btn = document.getElementById('btn-restore');
+    if (btn) {
+        btn.hidden = removed.size === 0;
+        btn.textContent = 'Remettre les images retirées (' + removed.size + ')';
+    }
+}
+
+function removeKey(key) {
+    removed.add(key);
+    saveRemoved();
+}
+
 // ----------------------------------------------------------- chargement
 function addFiles(fileList, zone) {
-    const files = toArray(fileList).filter(isImage).sort(byName);
+    const files = toArray(fileList).filter(isImage).filter((f) => !removed.has(f.webkitRelativePath || f.name)).sort(byName);
     const known = new Set(toArray(document.querySelectorAll('img.tlm-img')).map(keyOf));
     let added = 0;
     const frag = document.createDocumentFragment();
@@ -193,6 +216,12 @@ document.onreadystatechange = () => {
     applyRowSettings(pending);
     restoring = false;
 
+    document.getElementById('btn-restore').addEventListener('click', () => {
+        removed.clear();
+        saveRemoved();
+        packStatus('Images remises : rouvre ton dossier ou le pack pour les revoir.');
+    });
+    saveRemoved();
     document.getElementById('activeTier').addEventListener('change', refreshActiveTier);
     refreshActiveTier();
     document.getElementById('btn-addrow').addEventListener('click', () => {
