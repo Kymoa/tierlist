@@ -204,3 +204,9 @@ body.dark-mode .btn-quiet { box-shadow: none; }
 .pack-status.pack-error { color: #b3261e; }
 body.dark-mode .pack-status { color: #aaa; }
 body.dark-mode .pack-status.pack-error { color: #ff8a80; }
+
+.add-row { margin-top: 10px; }
+.tlm-table th.tlm-label { cursor: text; }
+.tlm-table th.tlm-label:focus { outline: 3px solid #4d94ff; outline-offset: -3px; }
+.tlm-table td:last-child .icon { cursor: pointer; font-size: 15px; font-weight: 700; }
+.tlm-table td:last-child .icon-del:hover { background: #8a1c1c; }

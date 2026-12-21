@@ -49,6 +49,7 @@
                         </thead>
                         <tbody id="tableBody"></tbody>
                     </table>
+                    <button type="button" class="btn btn-quiet add-row" id="btn-addrow">+ Ajouter une ligne</button>
                 </section>
 
                 <section class="poolpane">
@@ -98,16 +99,10 @@
                     </button>
                 </div>
 
-                <div class="panel">
-                    <h3>Lignes</h3>
-                    <label class="field-label" for="selectRowCount">Nombre de lignes</label>
-                    <select class="form-select" aria-label="Nombre de lignes" id="selectRowCount"></select>
-                    <div id="tierNames" class="mt-2"></div>
-                </div>
-
                 <div class="panel help">
                     <h3>Astuces</h3>
                     <p><kbd>Glisser</kbd> une image sur une ligne pour la classer.</p>
+                    <p>Clique sur le nom d'une ligne pour le renommer.</p>
                     <p><kbd>Double-clic</kbd> pour la remettre dans les non classés.</p>
                     <p>Tu peux glisser des images depuis ton ordinateur.</p>
                     <p>Le classement est gardé dans ce navigateur, par nom de fichier.</p>

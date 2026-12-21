@@ -7,7 +7,6 @@ function saveModal() {
     const color = document.getElementById('colorInput').value;
     const files = toArray(document.getElementById('formFile').files).filter(isImage).sort(byName);
 
-    tier_row.firstChild.classList.remove(`tlm-bgcolor-${data.tier.replace(/^tier-/, '')}`);
     tier_row.firstChild.style.backgroundColor = color;
     applyInk(tier_row.firstChild);
 

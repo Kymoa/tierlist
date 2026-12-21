@@ -17,15 +17,11 @@ const spacing = () => {
     return span;
 };
 
-function createFAElement(kind, name, title) {
-    let icon = document.createElement('i');
-    icon.classList.add(kind, name);
-
-    let element = document.createElement('span');
+function createIconElement(glyph, title) {
+    const element = document.createElement('span');
     element.classList.add('icon');
     element.title = title || '';
-    element.appendChild(icon);
-
+    element.textContent = glyph;
     return element;
 }
 
@@ -40,7 +36,7 @@ function moveRowUp(row_id, table_id) {
 
     row.parentElement.removeChild(row);
     table.insertBefore(row, previous);
-    updateTierNames();
+    saveState();
 }
 
 function moveRowDown(row_id, table_id) {
@@ -54,18 +50,7 @@ function moveRowDown(row_id, table_id) {
         row.parentElement.removeChild(row);
         table.appendChild(row);
     }
-    updateTierNames();
-}
-
-function updateTierNames() {
-    const rows = document.querySelectorAll('#tableBody tr');
-    rows.forEach((row, index) => {
-        const tierHeader = row.querySelector('th');
-        const tierNameInput = document.getElementById(`tierName${index}`);
-        if (tierHeader && tierNameInput) {
-            tierNameInput.value = tierHeader.innerText;
-        }
-    });
+    saveState();
 }
 
 function rgbToHex(rgb) {
@@ -94,21 +79,37 @@ function addElementInRow(row_id, table_id) {
     modal.toggle();
 }
 
-function createSettingsTd(row_id, table_id) {
-    let add = createFAElement('fas', 'fa-plus', 'Ajouter des images / changer la couleur');
-    add.addEventListener('click', () => addElementInRow(row_id, table_id));
-    let go_up = createFAElement('fas', 'fa-level-up-alt', 'Monter la ligne');
-    go_up.addEventListener('click', () => moveRowUp(row_id, table_id));
-    let go_down = createFAElement('fas', 'fa-level-down-alt', 'Descendre la ligne');
-    go_down.addEventListener('click', () => moveRowDown(row_id, table_id));
+function deleteRow(row_id) {
+    const row = document.getElementById(row_id);
+    if (!row || document.querySelectorAll('#tableBody tr').length <= 1) {
+        return;
+    }
+    const imgs = toArray(row.querySelectorAll('img'));
+    const label = row.children[0].innerText.trim() || 'cette ligne';
+    if (imgs.length > 0 && !confirm('Supprimer la ligne « ' + label + ' » ? Ses ' + imgs.length + ' image(s) retournent dans les non classés.')) {
+        return;
+    }
+    const pool = document.getElementById('pool');
+    imgs.forEach((img) => pool.appendChild(img));
+    row.remove();
+    refreshPoolCount();
+}
 
-    let container = document.createElement('td');
-    [add, go_up, go_down].forEach((el, idx, max) => {
+function createSettingsTd(row_id, table_id) {
+    const add = createIconElement('+', 'Ajouter des images / changer la couleur');
+    add.addEventListener('click', () => addElementInRow(row_id, table_id));
+    const go_up = createIconElement('↑', 'Monter la ligne');
+    go_up.addEventListener('click', () => moveRowUp(row_id, table_id));
+    const go_down = createIconElement('↓', 'Descendre la ligne');
+    go_down.addEventListener('click', () => moveRowDown(row_id, table_id));
+    const del = createIconElement('✕', 'Supprimer la ligne');
+    del.classList.add('icon-del');
+    del.addEventListener('click', () => deleteRow(row_id));
+
+    const container = document.createElement('td');
+    [add, go_up, go_down, del].forEach((el) => {
         el.classList.add('tlm-pointer');
         container.appendChild(el);
-        if (idx !== max.length - 1) {
-            container.appendChild(spacing());
-        }
     });
     container.classList.add('text-center');
 
@@ -186,47 +187,55 @@ function refreshPoolCount() {
     }
 }
 
-function generateTable(identifier, count = -1) {
-    if (count === -1) {
-        count = tiers.length;
-    }
+let rowSeq = 0;
 
-    const table_body = document.getElementById(identifier);
-    // on garde les images : celles des lignes supprimées retournent dans les non classés
-    const old = toArray(table_body.querySelectorAll('tr')).map((tr) => toArray(tr.children[1].querySelectorAll('img')));
-    table_body.innerHTML = '';
+// Ajoute une ligne à la fin. Le nom se modifie en cliquant dessus.
+function addRow(name, color) {
+    const table_body = document.getElementById('tableBody');
+    const n = table_body.children.length;
+    const row_identifier = 'tier-' + (++rowSeq);
 
-    for (let i = 0; i < count; i++) {
-        const tierNameInput = document.getElementById(`tierName${i}`);
-        const value = tierNameInput && tierNameInput.value !== '' ? tierNameInput.value : tiers[i];
-        const row_name = tiers[i].toLowerCase();
-        const row_identifier = `tier-${row_name}`;
-
-        const tier_th = document.createElement('th');
-        tier_th.setAttribute('scope', 'row');
-        tier_th.classList.add(`tlm-bgcolor-${row_name}`, 'text-center', 'align-middle', 'tlm-label');
-        tier_th.innerText = value;
-
-        const content = document.createElement('td');
-        content.classList.add('tlm-zone');
-        attachDropZone(content);
-
-        const settings = createSettingsTd(row_identifier, identifier);
-
-        const row = document.createElement('tr');
-        row.setAttribute('id', row_identifier);
-        row.appendChild(tier_th);
-        row.appendChild(content);
-        row.appendChild(settings);
-
-        table_body.appendChild(row);
-        applyInk(tier_th);
-    }
-    const pool = document.getElementById('pool');
-    old.forEach((imgs, i) => {
-        const zone = table_body.children[i] ? table_body.children[i].children[1] : pool;
-        imgs.forEach((img) => zone && zone.appendChild(img));
+    const tier_th = document.createElement('th');
+    tier_th.setAttribute('scope', 'row');
+    tier_th.classList.add('text-center', 'align-middle', 'tlm-label');
+    tier_th.contentEditable = 'plaintext-only';
+    tier_th.spellcheck = false;
+    tier_th.title = 'Clique pour renommer la ligne';
+    tier_th.innerText = name || (n < tiers.length ? tiers[n] : 'Ligne ' + (n + 1));
+    tier_th.addEventListener('input', () => saveState());
+    tier_th.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+            ev.preventDefault();
+            tier_th.blur();
+        }
     });
-    updateTierNames();
+    tier_th.addEventListener('blur', () => {
+        if (tier_th.innerText.trim() === '') {
+            tier_th.innerText = 'Ligne';
+        }
+        saveState();
+    });
+
+    const content = document.createElement('td');
+    content.classList.add('tlm-zone');
+    attachDropZone(content);
+
+    const row = document.createElement('tr');
+    row.setAttribute('id', row_identifier);
+    row.appendChild(tier_th);
+    row.appendChild(content);
+    row.appendChild(createSettingsTd(row_identifier, 'tableBody'));
+    table_body.appendChild(row);
+
+    tier_th.style.backgroundColor = color || ROW_COLORS[n % ROW_COLORS.length];
+    applyInk(tier_th);
+    return row;
+}
+
+const ROW_COLORS = ['#ff7f7f', '#ffbf7f', '#ffdf7f', '#ffff7f', '#bfff7f', '#7fff7f', '#7fffff', '#7fbfff'];
+
+// Les huit lignes S à G de départ.
+function generateTable() {
+    tiers.forEach(() => addRow());
     refreshPoolCount();
 }

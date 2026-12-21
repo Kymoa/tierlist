@@ -2,56 +2,25 @@ const STORE_KEY = 'tiermaker-state-v1';
 let restoring = false;
 let pending = null; // sauvegarde lue au démarrage, appliquée quand un dossier est chargé
 
-function generateTierNameInputs(count) {
-    const tierNamesContainer = document.getElementById('tierNames');
-    tierNamesContainer.innerHTML = '';
-
-    for (let i = 0; i < count; i++) {
-        const inputGroup = document.createElement('div');
-        inputGroup.classList.add('input-group', 'mb-2');
-
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.classList.add('form-control');
-        input.id = `tierName${i}`;
-        input.placeholder = `Nom de la ligne ${i + 1}`;
-
-        input.addEventListener('input', () => {
-            updateTierName(i, input.value);
-            saveState();
-        });
-
-        inputGroup.appendChild(input);
-        tierNamesContainer.appendChild(inputGroup);
-    }
-    updateTierNames();
-}
-
-function updateTierName(index, newName) {
-    const rows = document.querySelectorAll('#tableBody tr');
-    if (rows[index]) {
-        const tierHeader = rows[index].querySelector('th');
-        if (tierHeader) {
-            tierHeader.innerText = newName;
-        }
-    }
-}
-
 // ---------------------------------------------------------------- sauvegarde
 function keyOf(img) {
     return img.dataset.key;
+}
+
+// Images d'une ligne. Tant qu'aucun dossier n'est chargé, on garde les placements de la dernière session.
+function rowKeys(tr) {
+    const keep = pending && !document.querySelector('img.tlm-img');
+    return keep ? JSON.parse(tr.dataset.keys || '[]') : toArray(tr.children[1].querySelectorAll('img')).map(keyOf);
 }
 
 function saveState() {
     if (restoring) {
         return;
     }
-    // tant qu'aucun dossier n'est chargé, on garde les placements de la dernière session
-    const keep = pending && !document.querySelector('img.tlm-img');
-    const rows = toArray(document.querySelectorAll('#tableBody tr')).map((tr, i) => ({
+    const rows = toArray(document.querySelectorAll('#tableBody tr')).map((tr) => ({
         name: tr.children[0].innerText,
         color: tr.children[0].style.backgroundColor || '',
-        keys: keep ? ((pending.rows[i] && pending.rows[i].keys) || []) : toArray(tr.children[1].querySelectorAll('img')).map(keyOf),
+        keys: rowKeys(tr),
     }));
     try {
         localStorage.setItem(STORE_KEY, JSON.stringify({ rows }));
@@ -68,38 +37,22 @@ function readState() {
 
 function applyRowSettings(state) {
     if (!state || !state.rows || state.rows.length === 0) {
+        generateTable();
         return;
     }
-    const count = Math.min(state.rows.length, tiers.length);
-    const select = document.getElementById('selectRowCount');
-    select.selectedIndex = count - 1;
-    generateTierNameInputs(count);
-    state.rows.slice(0, count).forEach((r, i) => {
-        const input = document.getElementById(`tierName${i}`);
-        if (input) {
-            input.value = r.name;
-        }
-    });
-    generateTable('tableBody', count);
-    document.querySelectorAll('#tableBody tr').forEach((tr, i) => {
-        const r = state.rows[i];
-        if (r && r.color) {
-            tr.children[0].style.backgroundColor = r.color;
-            applyInk(tr.children[0]);
-        }
+    state.rows.forEach((r) => {
+        const row = addRow(r.name, r.color);
+        row.dataset.keys = JSON.stringify(r.keys || []);
     });
 }
 
 // Place les images connues dans les lignes d'après la sauvegarde.
-function applyPlacements(state) {
-    if (!state) {
-        return;
-    }
+function applyPlacements(keysByRow) {
     const byKey = new Map();
     document.querySelectorAll('#pool img').forEach((img) => byKey.set(keyOf(img), img));
     const trs = document.querySelectorAll('#tableBody tr');
-    state.rows.slice(0, trs.length).forEach((r, i) => {
-        r.keys.forEach((k) => {
+    keysByRow.slice(0, trs.length).forEach((keys, i) => {
+        keys.forEach((k) => {
             const img = byKey.get(k);
             if (img) {
                 trs[i].children[1].appendChild(img);
@@ -128,12 +81,13 @@ function addFiles(fileList, zone) {
 
 function loadFolder(fileList) {
     restoring = true;
+    const keysByRow = toArray(document.querySelectorAll('#tableBody tr')).map(rowKeys);
     // on repart d'une liste propre : les anciennes images sont libérées
     document.querySelectorAll('img.tlm-img').forEach((img) => URL.revokeObjectURL(img.src));
     document.getElementById('pool').innerHTML = '';
     document.querySelectorAll('#tableBody td.tlm-zone').forEach((z) => (z.innerHTML = ''));
     const n = addFiles(fileList, document.getElementById('pool'));
-    applyPlacements(pending || readState());
+    applyPlacements(keysByRow);
     pending = null;
     restoring = false;
     refreshPoolCount();
@@ -213,31 +167,16 @@ document.onreadystatechange = () => {
         return;
     }
 
-    const selectRowCount = document.getElementById('selectRowCount');
-
-    selectRowCount.addEventListener('change', (evt) => {
-        const selected = parseInt(evt.target.value);
-        generateTierNameInputs(selected);
-        generateTable('tableBody', selected);
-        saveState();
-    });
-
-    tiers.forEach((name, idx) => {
-        const position = idx + 1;
-
-        let option = document.createElement('option');
-        option.setAttribute('value', position.toString());
-        option.innerText = `${position}`;
-        selectRowCount.appendChild(option);
-    });
-    selectRowCount.selectedIndex = tiers.length - 1;
-
     pending = readState();
     restoring = true;
-    generateTierNameInputs(tiers.length);
-    generateTable('tableBody');
     applyRowSettings(pending);
     restoring = false;
+
+    document.getElementById('btn-addrow').addEventListener('click', () => {
+        const row = addRow();
+        refreshPoolCount();
+        row.scrollIntoView({ block: 'nearest' });
+    });
 
     attachDropZone(document.getElementById('pool'));
 
