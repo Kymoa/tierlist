@@ -86,7 +86,17 @@ function deleteRow(row_id) {
     }
     const imgs = toArray(row.querySelectorAll('img'));
     const label = row.children[0].innerText.trim() || 'cette ligne';
-    if (imgs.length > 0 && !confirm('Supprimer la ligne « ' + label + ' » ? Ses ' + imgs.length + ' image(s) retournent dans les non classés.')) {
+    // les images enregistrées mais pas encore affichées comptent aussi : la ligne garde leur place
+    const total = rowKeys(row).length;
+    const hidden = total - imgs.length;
+    let message = 'Supprimer la ligne « ' + label + ' » ?';
+    if (imgs.length > 0) {
+        message += ' Ses ' + imgs.length + ' image(s) retournent dans les non classés.';
+    }
+    if (hidden > 0) {
+        message += ' ' + hidden + ' image(s) classée(s) pas encore affichée(s) perdront leur place.';
+    }
+    if (total > 0 && !confirm(message)) {
         return;
     }
     const pool = document.getElementById('pool');
