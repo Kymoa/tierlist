@@ -10,11 +10,15 @@ function saveModal() {
     tier_row.firstChild.style.backgroundColor = color;
     applyInk(tier_row.firstChild);
 
+    const keysByRow = savedRows();
+    const added = [];
     files.forEach(image => {
         loadImageAndAddToDOM(image, stretch, (el) => {
             tier_row.children[1].appendChild(el);
+            added.push(el);
         });
     });
+    placeAdded(keysByRow, added, false);
 
     modal.hide();
 

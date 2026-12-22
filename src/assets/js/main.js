@@ -1,16 +1,30 @@
 const STORE_KEY = 'tiermaker-state-v1';
 let restoring = false;
-let pending = null; // sauvegarde lue au démarrage, appliquée quand un dossier est chargé
 
 // ---------------------------------------------------------------- sauvegarde
 function keyOf(img) {
     return img.dataset.key;
 }
 
-// Images d'une ligne. Tant qu'aucun dossier n'est chargé, on garde les placements de la dernière session.
+// Images d'une ligne : celles affichées, plus celles « en attente » (mémorisées dans tr.dataset.keys,
+// mais dont le fichier n'est affiché nulle part), remises à leur place dans l'ordre.
 function rowKeys(tr) {
-    const keep = pending && !document.querySelector('img.tlm-img');
-    return keep ? JSON.parse(tr.dataset.keys || '[]') : toArray(tr.children[1].querySelectorAll('img')).map(keyOf);
+    const shown = new Set(toArray(document.querySelectorAll('img.tlm-img')).map(keyOf));
+    const keys = toArray(tr.children[1].querySelectorAll('img')).map(keyOf);
+    let at = 0;
+    JSON.parse(tr.dataset.keys || '[]').forEach((k) => {
+        const i = keys.indexOf(k);
+        if (i >= 0) {
+            at = i + 1;
+        } else if (!shown.has(k) && !removed.has(k)) {
+            keys.splice(at++, 0, k);
+        }
+    });
+    return keys;
+}
+
+function savedRows() {
+    return toArray(document.querySelectorAll('#tableBody tr')).map(rowKeys);
 }
 
 // Liste « Double-clic » : une entrée par ligne, on garde la ligne choisie si elle existe encore.
@@ -38,11 +52,15 @@ function saveState() {
     if (restoring) {
         return;
     }
-    const rows = toArray(document.querySelectorAll('#tableBody tr')).map((tr) => ({
+    const trs = toArray(document.querySelectorAll('#tableBody tr'));
+    const keysByRow = savedRows();
+    const rows = trs.map((tr, i) => ({
         name: tr.children[0].innerText,
         color: tr.children[0].style.backgroundColor || '',
-        keys: rowKeys(tr),
+        keys: keysByRow[i],
     }));
+    // une image déclassée ou retirée est ainsi oubliée par son ancienne ligne
+    trs.forEach((tr, i) => (tr.dataset.keys = JSON.stringify(keysByRow[i])));
     try {
         localStorage.setItem(STORE_KEY, JSON.stringify({ rows }));
     } catch (e) { /* stockage plein ou interdit : on continue sans sauvegarde */ }
@@ -67,17 +85,41 @@ function applyRowSettings(state) {
     });
 }
 
-// Place les images connues dans les lignes d'après la sauvegarde.
-function applyPlacements(keysByRow) {
-    const byKey = new Map();
-    document.querySelectorAll('#pool img').forEach((img) => byKey.set(keyOf(img), img));
-    const trs = document.querySelectorAll('#tableBody tr');
-    keysByRow.slice(0, trs.length).forEach((keys, i) => {
-        keys.forEach((k) => {
-            const img = byKey.get(k);
+// Un classement fait avec « Ajouter des images » ne connaît que le nom du fichier, un dossier « dossier/nom ».
+function sameName(a, b) {
+    return (!a.includes('/') || !b.includes('/')) && a.slice(a.lastIndexOf('/') + 1) === b.slice(b.lastIndexOf('/') + 1);
+}
+
+// Après un ajout d'images : `keysByRow` = savedRows() lu AVANT l'ajout, `added` = les nouvelles images.
+// `replace` : les images reprennent leur ligne enregistrée (sinon l'utilisateur a choisi la ligne lui-même).
+function placeAdded(keysByRow, added, replace) {
+    const fresh = new Map();
+    added.forEach((img) => fresh.has(keyOf(img)) || fresh.set(keyOf(img), img));
+    const shown = new Set(toArray(document.querySelectorAll('img.tlm-img')).filter((img) => !added.includes(img)).map(keyOf));
+    const all = new Set(keysByRow.flat());
+    let waiting = keysByRow.flat().filter((k) => !shown.has(k) && !fresh.has(k));
+    fresh.forEach((img, key) => {
+        if (all.has(key)) {
+            return;
+        }
+        const found = waiting.filter((k) => sameName(k, key));
+        if (found.length === 1) { // plusieurs candidats : on ne devine pas
+            const keys = keysByRow.find((row) => row.includes(found[0]));
+            keys[keys.indexOf(found[0])] = key;
+            waiting = waiting.filter((k) => k !== found[0]);
+        }
+    });
+    toArray(document.querySelectorAll('#tableBody tr')).forEach((tr, i) => {
+        tr.dataset.keys = JSON.stringify(keysByRow[i]);
+        if (!replace) {
+            return;
+        }
+        const inRow = new Map(toArray(tr.children[1].querySelectorAll('img')).map((img) => [keyOf(img), img]));
+        keysByRow[i].forEach((k) => {
+            const img = inRow.get(k) || fresh.get(k);
             if (img) {
-                trs[i].children[1].appendChild(img);
-                byKey.delete(k);
+                tr.children[1].appendChild(img);
+                fresh.delete(k);
             }
         });
     });
@@ -110,14 +152,16 @@ function removeKey(key) {
 function addFiles(fileList, zone) {
     const files = toArray(fileList).filter(isImage).filter((f) => !removed.has(f.webkitRelativePath || f.name)).sort(byName);
     const known = new Set(toArray(document.querySelectorAll('img.tlm-img')).map(keyOf));
-    let added = 0;
+    const added = [];
     const frag = document.createDocumentFragment();
     files.forEach((f) => {
         if (known.has(f.webkitRelativePath || f.name)) {
             return;
         }
-        loadImageAndAddToDOM(f, false, (el) => frag.appendChild(el));
-        added++;
+        loadImageAndAddToDOM(f, false, (el) => {
+            frag.appendChild(el);
+            added.push(el);
+        });
     });
     zone.appendChild(frag);
     return added;
@@ -125,23 +169,28 @@ function addFiles(fileList, zone) {
 
 function loadFolder(fileList) {
     restoring = true;
-    const keysByRow = toArray(document.querySelectorAll('#tableBody tr')).map(rowKeys);
+    const keysByRow = savedRows();
     // on repart d'une liste propre : les anciennes images sont libérées
     document.querySelectorAll('img.tlm-img').forEach((img) => URL.revokeObjectURL(img.src));
     document.getElementById('pool').innerHTML = '';
     document.querySelectorAll('#tableBody td.tlm-zone').forEach((z) => (z.innerHTML = ''));
-    const n = addFiles(fileList, document.getElementById('pool'));
-    applyPlacements(keysByRow);
-    pending = null;
+    placeAdded(keysByRow, addFiles(fileList, document.getElementById('pool')), true);
+    // ce qui n'est pas revenu est effacé pour de bon (l'utilisateur a été prévenu)
+    document.querySelectorAll('#tableBody tr').forEach((tr) => (tr.dataset.keys = '[]'));
     restoring = false;
     refreshPoolCount();
-    return n;
 }
 
 // ------------------------------------------ confirmation avant d'effacer
-// Clés des images classées dans les lignes (ou gardées de la dernière session si rien n'est encore affiché).
+// Clés des images classées, affichées ou en attente.
 function placedKeys() {
-    return toArray(document.querySelectorAll('#tableBody tr')).flatMap(rowKeys);
+    return [...new Set(savedRows().flat())];
+}
+
+// Une image classée survit-elle à l'ouverture de ces fichiers (clés « dossier/nom ») ?
+function keptBy(keys) {
+    const names = new Set([...keys].map((k) => k.slice(k.lastIndexOf('/') + 1)));
+    return (k) => keys.has(k) || (!k.includes('/') && names.has(k));
 }
 
 // Demande avant de perdre des images classées : `isKept` dit si une clé survivra à l'ouverture,
@@ -172,7 +221,7 @@ async function confirmLoss(isKept, what, agreed = new Set()) {
 async function openFolder(files) {
     const keys = new Set(files.filter(isImage).map((f) => f.webkitRelativePath || f.name));
     const what = keys.size === 0 ? 'Ouvrir ce dossier sans image' : 'Ouvrir ce dossier';
-    if (await confirmLoss((k) => keys.has(k), what)) {
+    if (await confirmLoss(keptBy(keys), what)) {
         loadFolder(files);
     }
 }
@@ -195,9 +244,9 @@ async function loadYokaiPack() {
     }
     const btn = document.getElementById('btn-yokai');
     btn.disabled = true;
-    // on demande avant le téléchargement : seules les images « yokai/… » peuvent survivre à l'ouverture du pack
+    // on demande avant le téléchargement pour les images d'un autre dossier (pour un nom seul, il faut la liste du pack)
     const agreed = new Set();
-    if (!(await confirmLoss((k) => k.startsWith('yokai/'), 'Ouvrir le pack Yo-kai', agreed))) {
+    if (!(await confirmLoss((k) => k.startsWith('yokai/') || !k.includes('/'), 'Ouvrir le pack Yo-kai', agreed))) {
         btn.disabled = false;
         return;
     }
@@ -227,7 +276,7 @@ async function loadYokaiPack() {
         await Promise.all(Array.from({ length: 8 }, worker));
         // nouvelle question seulement s'il reste une perte pas encore acceptée (image absente du pack, ou classée pendant le chargement)
         const keys = new Set(files.map((f) => f.webkitRelativePath));
-        if (await confirmLoss((k) => keys.has(k), 'Ouvrir le pack Yo-kai', agreed)) {
+        if (await confirmLoss(keptBy(keys), 'Ouvrir le pack Yo-kai', agreed)) {
             loadFolder(files);
             packStatus(names.length + ' images du pack Yo-kai chargées.');
         } else {
@@ -242,9 +291,12 @@ async function loadYokaiPack() {
 }
 
 function resetAll() {
-    if (!confirm('Remettre toutes les images dans les non classés ?')) {
+    const hidden = placedKeys().length - document.querySelectorAll('#tableBody img').length;
+    const extra = hidden > 0 ? ' ' + hidden + ' image(s) classée(s) pas encore affichée(s) seront aussi oubliées.' : '';
+    if (!confirm('Remettre toutes les images dans les non classés ?' + extra)) {
         return;
     }
+    document.querySelectorAll('#tableBody tr').forEach((tr) => (tr.dataset.keys = '[]'));
     const pool = document.getElementById('pool');
     document.querySelectorAll('#tableBody img').forEach((img) => pool.appendChild(img));
     refreshPoolCount();
@@ -262,9 +314,8 @@ document.onreadystatechange = () => {
         return;
     }
 
-    pending = readState();
     restoring = true;
-    applyRowSettings(pending);
+    applyRowSettings(readState());
     restoring = false;
 
     document.getElementById('btn-restore').addEventListener('click', () => {
@@ -293,7 +344,8 @@ document.onreadystatechange = () => {
         openFolder(files);
     });
     document.getElementById('filesInput').addEventListener('change', (ev) => {
-        addFiles(ev.target.files, document.getElementById('pool'));
+        const keysByRow = savedRows();
+        placeAdded(keysByRow, addFiles(ev.target.files, document.getElementById('pool')), true);
         ev.target.value = '';
         refreshPoolCount();
     });

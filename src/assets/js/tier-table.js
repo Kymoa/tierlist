@@ -137,12 +137,17 @@ function attachDropZone(zone) {
         const el = document.getElementById(ev.dataTransfer.getData('text'));
         const files = el && el.classList.contains('tlm-img') ? [] : toArray(ev.dataTransfer.files).filter(isImage).sort(byName);
         if (files.length !== 0) {
+            const keysByRow = savedRows();
+            const added = [];
             files.forEach((img) => {
                 loadImageAndAddToDOM(img, false, (node) => {
                     zone.appendChild(node);
-                    refreshPoolCount();
+                    added.push(node);
                 });
             });
+            // lâché dans les non classés : l'image reprend sa ligne ; sur une ligne : elle y reste
+            placeAdded(keysByRow, added, zone.id === 'pool');
+            refreshPoolCount();
             return;
         }
         if (!el) {
