@@ -149,5 +149,17 @@
                 </div>
             </div>
         </div>
+
+        <!-- confirmation avant d'effacer un classement (<dialog> du navigateur : marche sans internet) -->
+        <dialog class="ask" id="replaceDialog" aria-labelledby="replaceTitle" aria-describedby="replaceText">
+            <form method="dialog">
+                <h2 id="replaceTitle">Effacer le classement ?</h2>
+                <p id="replaceText"></p>
+                <div class="ask-buttons">
+                    <button type="submit" class="btn btn-quiet" value="cancel" autofocus>Annuler</button>
+                    <button type="submit" class="btn btn-accent" value="continue">Continuer</button>
+                </div>
+            </form>
+        </dialog>
     </body>
 </html>

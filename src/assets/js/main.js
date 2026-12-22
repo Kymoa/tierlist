@@ -138,6 +138,45 @@ function loadFolder(fileList) {
     return n;
 }
 
+// ------------------------------------------ confirmation avant d'effacer
+// Clés des images classées dans les lignes (ou gardées de la dernière session si rien n'est encore affiché).
+function placedKeys() {
+    return toArray(document.querySelectorAll('#tableBody tr')).flatMap(rowKeys);
+}
+
+// Demande avant de perdre des images classées : `isKept` dit si une clé survivra à l'ouverture,
+// `agreed` contient les clés dont la perte est déjà acceptée. Renvoie false si l'utilisateur annule.
+async function confirmLoss(isKept, what, agreed = new Set()) {
+    const dialog = document.getElementById('replaceDialog');
+    while (dialog.open) {
+        await new Promise((done) => dialog.addEventListener('close', done, { once: true }));
+    }
+    const placed = placedKeys().filter((k) => !removed.has(k));
+    const lost = placed.filter((k) => !isKept(k) && !agreed.has(k));
+    if (lost.length === 0) {
+        return true;
+    }
+    document.getElementById('replaceText').textContent = lost.length === placed.length
+        ? what + ' va effacer le classement en cours (' + placed.length + ' image(s) classée(s)).'
+        : what + ' va retirer du classement ' + lost.length + ' image(s) sur ' + placed.length + ' : elles n\'y sont pas.';
+    dialog.returnValue = ''; // sinon Échap garderait la réponse précédente
+    dialog.showModal();
+    await new Promise((done) => dialog.addEventListener('close', done, { once: true }));
+    if (dialog.returnValue !== 'continue') {
+        return false;
+    }
+    lost.forEach((k) => agreed.add(k));
+    return true;
+}
+
+async function openFolder(files) {
+    const keys = new Set(files.filter(isImage).map((f) => f.webkitRelativePath || f.name));
+    const what = keys.size === 0 ? 'Ouvrir ce dossier sans image' : 'Ouvrir ce dossier';
+    if (await confirmLoss((k) => keys.has(k), what)) {
+        loadFolder(files);
+    }
+}
+
 // ------------------------------------------------------------ pack Yo-kai
 // Le pack est téléchargé et décompressé par l'application (Rust), dans son dossier de données.
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' };
@@ -156,6 +195,12 @@ async function loadYokaiPack() {
     }
     const btn = document.getElementById('btn-yokai');
     btn.disabled = true;
+    // on demande avant le téléchargement : seules les images « yokai/… » peuvent survivre à l'ouverture du pack
+    const agreed = new Set();
+    if (!(await confirmLoss((k) => k.startsWith('yokai/'), 'Ouvrir le pack Yo-kai', agreed))) {
+        btn.disabled = false;
+        return;
+    }
     const unlisten = await tauri.event.listen('pack-progress', (ev) => packStatus(ev.payload.text));
     try {
         const count = await tauri.core.invoke('pack_count');
@@ -180,8 +225,14 @@ async function loadYokaiPack() {
             }
         };
         await Promise.all(Array.from({ length: 8 }, worker));
-        loadFolder(files);
-        packStatus(names.length + ' images du pack Yo-kai chargées.');
+        // nouvelle question seulement s'il reste une perte pas encore acceptée (image absente du pack, ou classée pendant le chargement)
+        const keys = new Set(files.map((f) => f.webkitRelativePath));
+        if (await confirmLoss((k) => keys.has(k), 'Ouvrir le pack Yo-kai', agreed)) {
+            loadFolder(files);
+            packStatus(names.length + ' images du pack Yo-kai chargées.');
+        } else {
+            packStatus('Ouverture du pack annulée : le classement est gardé.');
+        }
     } catch (e) {
         packStatus('Pack Yo-kai : ' + e, true);
     } finally {
@@ -237,8 +288,9 @@ document.onreadystatechange = () => {
     document.getElementById('btn-folder').addEventListener('click', () => document.getElementById('folderInput').click());
     document.getElementById('btn-files').addEventListener('click', () => document.getElementById('filesInput').click());
     document.getElementById('folderInput').addEventListener('change', (ev) => {
-        loadFolder(ev.target.files);
+        const files = toArray(ev.target.files); // copie : la liste est vidée à la ligne suivante
         ev.target.value = '';
+        openFolder(files);
     });
     document.getElementById('filesInput').addEventListener('change', (ev) => {
         addFiles(ev.target.files, document.getElementById('pool'));
