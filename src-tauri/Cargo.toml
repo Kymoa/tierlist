@@ -1,6 +1,6 @@
 [package]
 name = "tierlist-app"
-version = "0.2.5"
+version = "0.2.6"
 description = "Tier list d'images"
 edition = "2021"
 
