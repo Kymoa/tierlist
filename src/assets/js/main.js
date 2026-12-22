@@ -85,9 +85,14 @@ function applyRowSettings(state) {
     });
 }
 
-// Un classement fait avec « Ajouter des images » ne connaît que le nom du fichier, un dossier « dossier/nom ».
-function sameName(a, b) {
-    return (!a.includes('/') || !b.includes('/')) && a.slice(a.lastIndexOf('/') + 1) === b.slice(b.lastIndexOf('/') + 1);
+function baseName(key) {
+    return key.slice(key.lastIndexOf('/') + 1);
+}
+
+// Un classement fait avec « Ajouter des images » ne connaît que le nom du fichier : il se retrouve dans « dossier/nom ».
+// Pas l'inverse : un fichier isolé « 1.png » ne prend jamais la place de « dossier/1.png » (peut-être une autre image).
+function sameName(waiting, incoming) {
+    return !waiting.includes('/') && incoming.includes('/') && baseName(incoming) === waiting;
 }
 
 // Après un ajout d'images : `keysByRow` = savedRows() lu AVANT l'ajout, `added` = les nouvelles images.
@@ -189,7 +194,9 @@ function placedKeys() {
 
 // Une image classée survit-elle à l'ouverture de ces fichiers (clés « dossier/nom ») ?
 function keptBy(keys) {
-    const names = new Set([...keys].map((k) => k.slice(k.lastIndexOf('/') + 1)));
+    // même règle que placeAdded : un fichier retiré, ou qui a déjà sa propre place, ne reprend pas celle d'un nom seul
+    const placed = new Set(placedKeys());
+    const names = new Set([...keys].filter((k) => !placed.has(k) && !removed.has(k)).map(baseName));
     return (k) => keys.has(k) || (!k.includes('/') && names.has(k));
 }
 
