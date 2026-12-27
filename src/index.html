@@ -18,16 +18,17 @@
         <script src="./assets/js/export.js" defer></script>
         <script src="./assets/js/saveModal.js" defer></script>
         <script src="./assets/js/tier-table.js" defer></script>
+        <script src="./assets/js/lists.js" defer></script>
+        <script src="./assets/js/packs.js" defer></script>
         <script src="./assets/js/main.js" defer></script>
         <script src="./assets/js/dark-mode.js" defer></script>
     </head>
-    <body>
+    <body data-view="home">
         <header class="app-head">
-            <div class="brand">
-                <span class="brand-mark">S</span>
-                <span class="brand-name">Tier list</span>
-            </div>
-            <div class="progress-block" aria-live="polite">
+            <h1 class="brand-name only-home">Tier list</h1>
+            <button type="button" class="btn btn-ghost only-edit" id="btn-home">‹ Mes tier lists</button>
+            <input type="text" class="list-name only-edit" id="listName" maxlength="60" spellcheck="false" aria-label="Nom de la tier list" title="Clique pour renommer">
+            <div class="progress-block only-edit" aria-live="polite">
                 <div class="progress-text"><strong id="placedNum">0</strong><span id="placedCount">0 / 0 classées</span></div>
                 <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
             </div>
@@ -36,7 +37,27 @@
             </button>
         </header>
 
-        <div class="app">
+        <div class="home only-home">
+            <section>
+                <h2>Mes tier lists</h2>
+                <p class="home-note" id="noList">Aucune pour l'instant. Choisis des images ci-dessous pour en commencer une.</p>
+                <ul class="cards" id="listCards"></ul>
+            </section>
+            <section>
+                <div class="home-head">
+                    <h2>Nouvelle tier list</h2>
+                    <button type="button" class="btn btn-accent" id="btn-newfolder">Avec un dossier d'images</button>
+                    <button type="button" class="btn btn-quiet" id="btn-newempty">Vide</button>
+                </div>
+                <div id="packsSection" hidden>
+                    <p class="home-note">Ou avec un pack. Tu peux en faire plusieurs avec le même.</p>
+                    <p class="pack-status" id="homeStatus" role="status" aria-live="polite" hidden></p>
+                    <ul class="packs" id="packList"></ul>
+                </div>
+            </section>
+        </div>
+
+        <div class="app only-edit">
             <main class="main">
                 <section class="tiers" id="tiersScroll">
                     <table class="table tlm-table">
@@ -65,8 +86,8 @@
                         <div id="pool" class="tlm-zone tlm-pool" aria-label="Images non classées"></div>
                         <div id="poolEmpty" class="pool-empty">
                             <i class="fas fa-folder-open"></i>
-                            <strong>Aucune image</strong>
-                            <span>Choisis un dossier, ou glisse des images ici.</span>
+                            <strong id="emptyTitle"></strong>
+                            <span id="emptyText"></span>
                         </div>
                     </div>
                 </section>
@@ -83,14 +104,10 @@
                         <i class="fas fa-images"></i> Ajouter des images
                     </button>
                     <input type="file" id="filesInput" accept="image/*" multiple hidden>
+                    <button type="button" class="btn btn-accent w-100" id="btn-packupdate" hidden></button>
                     <button type="button" class="btn btn-quiet w-100" id="btn-restore" hidden>Remettre les images retirées</button>
-                    <p class="pack-status" id="restoreStatus" role="status" hidden>Images remises : rouvre ton dossier ou ton pack pour les revoir.</p>
-                </div>
-
-                <div class="panel" id="packsPanel" hidden>
-                    <h3>Packs d'images</h3>
-                    <p class="pack-status" id="packStatus" role="status" aria-live="polite">Recherche des packs…</p>
-                    <ul class="packs" id="packList"></ul>
+                    <p class="pack-status" id="restoreStatus" role="status" hidden>Images remises : rouvre ton dossier pour les revoir.</p>
+                    <p class="pack-status" id="packStatus" role="status" aria-live="polite" hidden></p>
                 </div>
 
                 <div class="panel">
@@ -110,15 +127,15 @@
                     <p class="pack-status">Double-clic sur une image non classée : elle va dans cette ligne. Double-clic sur une image classée : elle est déclassée.</p>
                 </div>
 
-                <div class="panel help">
-                    <h3>Astuces</h3>
+                <details class="panel help">
+                    <summary>Astuces</summary>
                     <p><kbd>Glisser</kbd> une image sur une ligne pour la classer.</p>
                     <p>Clique sur le nom d'une ligne pour le renommer.</p>
-                    <p><kbd>Maj</kbd> + clic sur une image : elle disparaît pour de bon, même quand tu rouvres le dossier (le fichier reste sur ton ordinateur).</p>
+                    <p><kbd>Maj</kbd> + clic sur une image : elle disparaît pour de bon, dans cette tier list seulement (le fichier reste sur ton ordinateur).</p>
                     <p><kbd>Double-clic</kbd> classe l'image dans la ligne choisie, ou la déclasse si elle l'est déjà.</p>
                     <p>Tu peux glisser des images depuis ton ordinateur.</p>
-                    <p>Le classement est gardé dans ce navigateur, par nom de fichier.</p>
-                </div>
+                    <p>Tout est enregistré au fur et à mesure. Ne renomme pas ton dossier d'images : les places se retrouvent grâce à son nom.</p>
+                </details>
             </aside>
         </div>
 
@@ -153,14 +170,14 @@
             </div>
         </div>
 
-        <!-- confirmation avant d'effacer un classement (<dialog> du navigateur : marche sans internet) -->
-        <dialog class="ask" id="replaceDialog" aria-labelledby="replaceTitle" aria-describedby="replaceText">
+        <!-- questions avant d'effacer (<dialog> du navigateur : marche sans internet) -->
+        <dialog class="ask" id="askDialog" aria-labelledby="askTitle" aria-describedby="askText">
             <form method="dialog">
-                <h2 id="replaceTitle">Effacer le classement ?</h2>
-                <p id="replaceText"></p>
+                <h2 id="askTitle"></h2>
+                <p id="askText"></p>
                 <div class="ask-buttons">
                     <button type="submit" class="btn btn-quiet" value="cancel" autofocus>Annuler</button>
-                    <button type="submit" class="btn btn-accent" value="continue">Continuer</button>
+                    <button type="submit" class="btn btn-accent" value="continue" id="askYes"></button>
                 </div>
             </form>
         </dialog>

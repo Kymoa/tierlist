@@ -225,15 +225,16 @@ struct Packs {
     installed: Vec<Installed>,
 }
 
-/// Liste des packs : ceux proposés en ligne et ceux déjà sur le disque.
+/// Liste des packs : ceux déjà sur le disque et ceux proposés en ligne (`online` faux : la dernière liste reçue, sans attendre).
 #[tauri::command]
-async fn packs_list(app: AppHandle) -> Result<Packs, String> {
+async fn packs_list(app: AppHandle, online: bool) -> Result<Packs, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = data_dir(&app)?;
         fs::create_dir_all(&root).map_err(|e| format!("création du dossier de données impossible : {e}"))?;
         let part = root.join("packs.json.part");
         let kept = root.join(INDEX_FILE);
-        let online = download(&format!("{}{INDEX_FILE}", packs_url()), &part, &["--max-time", "20"]).is_ok()
+        let online = online
+            && download(&format!("{}{INDEX_FILE}", packs_url()), &part, &["--max-time", "20"]).is_ok()
             && fs::metadata(&part).is_ok_and(|m| m.len() <= MAX_INDEX_SIZE)
             && fs::read_to_string(&part).is_ok_and(|t| t.trim_start_matches('\u{feff}').trim_start().starts_with('{'))
             && fs::rename(&part, &kept).is_ok();
