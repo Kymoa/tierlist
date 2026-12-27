@@ -6,6 +6,13 @@ let packsLocal = Promise.resolve(); // liste lue sur le disque
 let packsOnline = Promise.resolve(); // liste lue sur internet
 let installing = Promise.resolve(); // un seul téléchargement à la fois
 const packText = new Map(); // avancement affiché sur l'accueil, par pack
+const picked = new Set(); // packs cochés sur l'accueil
+
+// Packs d'une tier list, dans l'ordre d'ajout (0.3.0 : un seul, dans `id`).
+function packIds(list) {
+    const source = list && list.source;
+    return source && source.type === 'pack' ? source.ids || [source.id] : [];
+}
 
 function tauriCore() {
     return window.__TAURI__ && window.__TAURI__.core;
@@ -48,12 +55,16 @@ function editStatus(text, isError) {
     p.classList.toggle('pack-error', !!isError);
 }
 
-function packTile(p) {
+// `isPicked` : vrai ou faux pour une case à cocher, absent pour un simple bouton.
+function packTile(p, onClick, isPicked) {
     const li = document.createElement('li');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.dataset.pack = p.id;
     btn.disabled = packText.has(p.id);
+    if (isPicked !== undefined) {
+        btn.setAttribute('aria-pressed', isPicked);
+    }
     const name = document.createElement('strong');
     name.textContent = p.name;
     const info = document.createElement('span');
@@ -66,28 +77,42 @@ function packTile(p) {
         info.textContent = packIsCurrent(p) ? count : count + ' · mise à jour de ' + megabytes(p.size);
     }
     btn.append(name, info);
-    btn.addEventListener('click', () => newFromPack(p));
+    btn.addEventListener('click', () => onClick(p));
     li.appendChild(btn);
     return li;
 }
 
+function togglePick(p) {
+    if (!picked.delete(p.id)) {
+        picked.add(p.id);
+    }
+    renderPacks();
+}
+
 function renderPacks() {
     const focused = document.activeElement && document.activeElement.dataset.pack;
-    document.getElementById('packList').replaceChildren(...packs.map(packTile));
+    document.getElementById('packList').replaceChildren(...packs.map((p) => packTile(p, togglePick, picked.has(p.id))));
     if (focused) {
         const again = document.querySelector('#packList [data-pack="' + focused + '"]');
         again && again.focus({ preventScroll: true });
     }
-    refreshPackUpdate();
+    const chosen = packs.filter((p) => picked.has(p.id));
+    document.getElementById('pickBar').hidden = chosen.length === 0;
+    const images = chosen.reduce((n, p) => n + p.images, 0);
+    const size = chosen.filter((p) => !p.here || !packIsCurrent(p)).reduce((n, p) => n + p.size, 0);
+    document.getElementById('pickText').textContent = chosen.length + (chosen.length > 1 ? ' packs' : ' pack') + ' · ' + images + (images > 1 ? ' images' : ' image') + (size ? ' · ' + megabytes(size) + ' à télécharger' : '');
+    refreshPackButtons();
 }
 
-function refreshPackUpdate() {
-    const btn = document.getElementById('btn-packupdate');
-    const p = current && current.source && current.source.type === 'pack' && packs.find((x) => x.id === current.source.id);
-    btn.hidden = !(p && p.here && !packIsCurrent(p));
-    if (!btn.hidden) {
-        btn.textContent = 'Mettre à jour le pack (' + megabytes(p.size) + ')';
-    }
+// Boutons de la tier list ouverte : mettre à jour ses packs, en ajouter un.
+function refreshPackButtons() {
+    const ids = packIds(current);
+    const old = packs.filter((p) => ids.includes(p.id) && p.here && !packIsCurrent(p));
+    const update = document.getElementById('btn-packupdate');
+    update.hidden = old.length === 0;
+    update.textContent = (old.length > 1 ? 'Mettre à jour les packs (' : 'Mettre à jour le pack (') + megabytes(old.reduce((n, p) => n + p.size, 0)) + ')';
+    const folder = !!current && !!current.source && current.source.type === 'folder';
+    document.getElementById('btn-addpack').hidden = !current || folder || packs.every((p) => ids.includes(p.id));
 }
 
 function startPacks() {
@@ -124,96 +149,179 @@ function installPack(p, say) {
     return job;
 }
 
-// Accueil : une nouvelle tier list avec ce pack, téléchargé si besoin.
-async function newFromPack(p) {
-    if (packText.has(p.id)) {
+function namePacks(chosen) {
+    const names = chosen.map((p) => p.name);
+    return names.length < 4 ? names.join(' + ') : names.slice(0, 2).join(' + ') + ' et ' + (names.length - 2) + ' autres';
+}
+
+// Accueil : une seule tier list avec tous les packs cochés, téléchargés si besoin.
+async function newFromPacks() {
+    const chosen = packs.filter((p) => picked.has(p.id));
+    if (chosen.length === 0) {
         return;
     }
-    const say = (text) => {
+    const started = visit;
+    const say = (p, text) => {
         packText.set(p.id, text);
         const info = document.querySelector('#packList [data-pack="' + p.id + '"] span');
         if (info) {
             info.textContent = text;
         }
     };
-    const started = visit;
     homeStatus('');
-    say('Préparation…');
+    picked.clear();
+    chosen.forEach((p) => packText.set(p.id, 'En attente…'));
     renderPacks();
+    const warnings = [];
+    let doing;
     try {
-        const { warning } = await installPack(p, say);
-        packText.delete(p.id);
-        const list = addList(p.name, { type: 'pack', id: p.id });
+        for (doing of chosen) {
+            const p = doing;
+            say(p, 'Préparation…');
+            const { warning } = await installPack(p, (text) => say(p, text));
+            say(p, 'Prêt');
+            if (warning) {
+                warnings.push(p.name + ' : la mise à jour a échoué, l\'ancien pack est utilisé. ' + warning);
+            }
+        }
+        chosen.forEach((p) => packText.delete(p.id));
+        const list = addList(namePacks(chosen), { type: 'pack', ids: chosen.map((p) => p.id) });
+        homeStatus(warnings.join(' '), true);
         if (visit === started) {
             openList(list);
-            if (warning) {
-                homeStatus(p.name + ' : la mise à jour a échoué, l\'ancien pack est utilisé. ' + warning, true);
-            }
         } else if (!current) {
             renderHome();
         }
     } catch (e) {
-        homeStatus(p.name + ' : ' + e, true);
+        homeStatus(doing.name + ' : ' + e, true);
+        chosen.forEach((p) => picked.add(p.id)); // rien à recocher pour réessayer
     } finally {
-        packText.delete(p.id);
+        chosen.forEach((p) => packText.delete(p.id));
         renderPacks();
     }
 }
 
-// Tier list ouverte : affiche les images de son pack. Rien n'est effacé : une place sans image reste en attente.
+// Tier list ouverte : choisir un pack à ajouter.
+function chooseAddPack() {
+    const ids = packIds(current);
+    document.getElementById('addPackList').replaceChildren(...packs.filter((p) => !ids.includes(p.id)).map((p) => packTile(p, addPack)));
+    document.getElementById('addPackDialog').showModal();
+}
+
+async function addPack(p) {
+    document.getElementById('addPackDialog').close();
+    const list = current;
+    const mine = visit;
+    const here = () => mine === visit;
+    try {
+        await installPack(p, (text) => here() && editStatus(p.name + ' : ' + text));
+    } catch (e) {
+        if (here()) {
+            editStatus(p.name + ' : ' + e, true);
+        }
+        return;
+    }
+    if (!lists.includes(list) || packIds(list).includes(p.id) || (list.source && list.source.type === 'folder')) {
+        return;
+    }
+    list.source = { type: 'pack', ids: [...packIds(list), p.id] };
+    persistLists();
+    if (here()) {
+        refreshSource();
+        refreshPackButtons();
+        showPackImages(list);
+    }
+}
+
+// Empreinte du contenu : reconnaît la même image sous deux noms.
+async function fingerprint(file) {
+    const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function readPack(p, names, here, say) {
+    const files = new Array(names.length);
+    let done = 0;
+    let next = 0;
+    const worker = async () => {
+        while (next < names.length && here()) {
+            const i = next++;
+            const name = names[i];
+            const bytes = await tauriCore().invoke('pack_read', { id: p.id, name });
+            const file = new File([bytes], name, { type: MIME[name.split('.').pop().toLowerCase()] || '' });
+            Object.defineProperty(file, 'webkitRelativePath', { value: p.id + '/' + name });
+            files[i] = file;
+            if (++done % 25 === 0) {
+                say(p.name + ' : ' + done + ' / ' + names.length + ' images');
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: 8 }, worker));
+    return files;
+}
+
+// Tier list ouverte : affiche les images de ses packs. Rien n'est effacé : une place sans image reste en attente.
+// Un pack indisponible n'empêche pas les autres de s'afficher.
 async function showPackImages(list, update) {
     const mine = visit;
     const here = () => mine === visit;
-    const say = (text) => here() && setEmpty('Chargement du pack…', text);
-    try {
-        await packsLocal;
-        let p = packs.find((x) => x.id === list.source.id);
-        if (!p || !p.here) {
-            await packsOnline;
-            p = packs.find((x) => x.id === list.source.id);
-        }
+    const say = (text) => {
         if (!here()) {
             return;
         }
-        if (!p) {
-            throw 'pack introuvable, vérifie ta connexion puis rouvre la tier list';
+        if (document.querySelector('img.tlm-img')) {
+            editStatus(text);
+        } else {
+            setEmpty('Chargement…', text);
         }
-        // déjà sur le disque : on l'ouvre tel quel, la mise à jour a son bouton
-        const want = p.here && !update ? { ...p, version: '', size: 0 } : p;
-        const { names, warning } = want === p
-            ? await installPack(p, update ? (text) => here() && editStatus(text) : say)
-            : await tauriCore().invoke('pack_install', { id: p.id, version: '', size: 0 });
-        const files = new Array(names.length);
-        let done = 0;
-        let next = 0;
-        const worker = async () => {
-            while (next < names.length && here()) {
-                const i = next++;
-                const name = names[i];
-                const bytes = await tauriCore().invoke('pack_read', { id: p.id, name });
-                const file = new File([bytes], name, { type: MIME[name.split('.').pop().toLowerCase()] || '' });
-                Object.defineProperty(file, 'webkitRelativePath', { value: p.id + '/' + name });
-                files[i] = file;
-                done++;
-                if (done % 25 === 0) {
-                    say(done + ' / ' + names.length + ' images');
-                }
+    };
+    const errors = [];
+    const all = [];
+    const seen = new Set(); // la même image dans deux packs (Yo-kai et ses boss) n'est montrée qu'une fois
+    const find = (id) => packs.find((x) => x.id === id);
+    await packsLocal;
+    if (packIds(list).some((id) => !find(id) || !find(id).here)) {
+        await packsOnline;
+    }
+    for (const id of packIds(list)) {
+        const p = find(id);
+        try {
+            if (!here()) {
+                return;
             }
-        };
-        await Promise.all(Array.from({ length: 8 }, worker));
-        if (!here()) {
-            return;
-        }
-        loadFolder(files, false);
-        editStatus(warning ? 'La mise à jour a échoué, l\'ancien pack est utilisé : ' + warning : '', !!warning);
-    } catch (e) {
-        if (here()) {
-            setEmpty('Pack indisponible', 'Tes places sont gardées.');
-            editStatus('Pack : ' + e, true);
-        }
-    } finally {
-        if (here()) {
-            refreshPackUpdate();
+            if (!p) {
+                throw 'pack introuvable, vérifie ta connexion puis rouvre la tier list';
+            }
+            // déjà sur le disque : on l'ouvre tel quel, la mise à jour a son bouton
+            const install = !p.here || (update && !packIsCurrent(p));
+            const { names, warning } = install
+                ? await installPack(p, (text) => say(p.name + ' : ' + text))
+                : await tauriCore().invoke('pack_install', { id, version: '', size: 0 });
+            if (warning) {
+                errors.push(p.name + ' : la mise à jour a échoué, l\'ancien pack est utilisé. ' + warning);
+            }
+            const files = (await readPack(p, names, here, say)).filter(Boolean);
+            const prints = packIds(list).length > 1 ? await Promise.all(files.map(fingerprint)) : [];
+            all.push(...files.filter((file, i) => !seen.has(prints[i])));
+            prints.forEach((print) => seen.add(print));
+        } catch (e) {
+            errors.push((p ? p.name : id) + ' : ' + e);
         }
     }
+    if (!here()) {
+        return;
+    }
+    if (update) {
+        loadFolder(all, false); // les images changées remplacent les anciennes
+    } else {
+        const keysByRow = savedRows();
+        placeAdded(keysByRow, addFiles(all, document.getElementById('pool')), true);
+        refreshPoolCount();
+    }
+    filterPool(document.getElementById('poolSearch').value);
+    if (all.length === 0) {
+        setEmpty('Pack indisponible', 'Tes places sont gardées.');
+    }
+    editStatus(errors.join(' '), errors.length > 0);
+    refreshPackButtons();
 }

@@ -1,5 +1,5 @@
 // Les tier lists : une page d'accueil, autant de classements que voulu, chacun avec ses lignes et ses images retirées.
-// Une tier list : { id, name, source: { type: 'pack', id } | { type: 'folder', name } | null, rows, removed, total, at }
+// Une tier list : { id, name, source: { type: 'pack', ids } | { type: 'folder', name } | null, rows, removed, total, at }
 const LISTS_KEY = 'tiermaker-lists-v1';
 // Avant la 0.3.0 : un seul classement. Ces deux clés sont lues une fois, jamais effacées.
 const OLD_STATE_KEY = 'tiermaker-state-v1';
@@ -71,7 +71,7 @@ function readLists() {
     const main = [...count].sort((a, b) => b[1] - a[1]).map((x) => x[0])[0];
     let source = null;
     if (main) {
-        source = main === 'yokai' ? { type: 'pack', id: main } : { type: 'folder', name: main };
+        source = main === 'yokai' ? { type: 'pack', ids: [main] } : { type: 'folder', name: main };
     }
     const list = makeList(main === 'yokai' ? 'Yo-kai' : main || 'Ma tier list', source);
     lists = [Object.assign(list, { rows, removed: goneKeys, total: keys.length })];
@@ -103,6 +103,7 @@ function openList(list) {
     window.scrollTo(0, 0);
     saveRemoved();
     refreshSource();
+    refreshPackButtons();
     refreshPoolCount();
     if (list.source && list.source.type === 'pack') {
         showPackImages(list);
@@ -127,9 +128,9 @@ function refreshSource() {
     folder.lastChild.textContent = source ? ' Rouvrir le dossier' : ' Choisir un dossier';
     const waiting = current ? placedKeys().length : 0;
     let title = 'Aucune image';
-    let text = 'Choisis un dossier, ou glisse des images ici.';
+    let text = 'Choisis un dossier, ajoute un pack, ou glisse des images ici.';
     if (pack) {
-        title = 'Chargement du pack…';
+        title = 'Chargement…';
         text = '';
     } else if (source) {
         title = 'Rouvre le dossier « ' + source.name + ' »';

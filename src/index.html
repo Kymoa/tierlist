@@ -50,9 +50,14 @@
                     <button type="button" class="btn btn-quiet" id="btn-newempty">Vide</button>
                 </div>
                 <div id="packsSection" hidden>
-                    <p class="home-note">Ou avec un pack. Tu peux en faire plusieurs avec le même.</p>
+                    <p class="home-note">Ou avec des packs : clique sur un ou plusieurs, leurs images iront dans la même tier list.</p>
                     <p class="pack-status" id="homeStatus" role="status" aria-live="polite" hidden></p>
                     <ul class="packs" id="packList"></ul>
+                    <div class="pick-bar" id="pickBar" hidden>
+                        <span id="pickText" role="status" aria-live="polite"></span>
+                        <button type="button" class="btn btn-quiet" id="btn-unpick">Tout décocher</button>
+                        <button type="button" class="btn btn-accent" id="btn-newpacks">Créer la tier list</button>
+                    </div>
                 </div>
             </section>
         </div>
@@ -104,6 +109,7 @@
                         <i class="fas fa-images"></i> Ajouter des images
                     </button>
                     <input type="file" id="filesInput" accept="image/*" multiple hidden>
+                    <button type="button" class="btn btn-quiet w-100" id="btn-addpack" hidden>Ajouter un pack</button>
                     <button type="button" class="btn btn-accent w-100" id="btn-packupdate" hidden></button>
                     <button type="button" class="btn btn-quiet w-100" id="btn-restore" hidden>Remettre les images retirées</button>
                     <p class="pack-status" id="restoreStatus" role="status" hidden>Images remises : rouvre ton dossier pour les revoir.</p>
@@ -180,6 +186,14 @@
                     <button type="submit" class="btn btn-accent" value="continue" id="askYes"></button>
                 </div>
             </form>
+        </dialog>
+
+        <dialog class="ask ask-packs" id="addPackDialog" aria-labelledby="addPackTitle">
+            <h2 id="addPackTitle">Ajouter un pack à cette tier list</h2>
+            <ul class="packs" id="addPackList"></ul>
+            <div class="ask-buttons">
+                <button type="button" class="btn btn-quiet" id="btn-addpackclose">Annuler</button>
+            </div>
         </dialog>
     </body>
 </html>

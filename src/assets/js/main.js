@@ -237,6 +237,7 @@ async function openFolder(files) {
     current.source = { type: 'folder', name: folderName(files) || 'images' };
     loadFolder(files, true);
     refreshSource();
+    refreshPackButtons();
 }
 
 // Accueil : une nouvelle tier list avec les images d'un dossier.
@@ -305,6 +306,13 @@ document.onreadystatechange = () => {
     document.getElementById('btn-newfolder').addEventListener('click', () => pickFolder(true));
     document.getElementById('btn-newempty').addEventListener('click', () => openList(addList('Ma tier list', null)));
     document.getElementById('btn-home').addEventListener('click', goHome);
+    document.getElementById('btn-newpacks').addEventListener('click', newFromPacks);
+    document.getElementById('btn-unpick').addEventListener('click', () => {
+        picked.clear();
+        renderPacks();
+    });
+    document.getElementById('btn-addpack').addEventListener('click', chooseAddPack);
+    document.getElementById('btn-addpackclose').addEventListener('click', () => document.getElementById('addPackDialog').close());
     document.getElementById('btn-packupdate').addEventListener('click', (ev) => {
         ev.target.hidden = true;
         showPackImages(current, true);

@@ -7,7 +7,7 @@ Application Windows pour faire des tier lists d'images : on choisit un dossier, 
 - Installer avec le [Launcher](https://github.com/Kymoa/launcher) (bouton **Installer**), ou télécharger `TierList.exe` dans les [versions](https://github.com/Kymoa/tierlist/releases).
 - La page d'accueil montre toutes les tier lists. On en crée autant qu'on veut, avec un pack, un dossier d'images ou vides. Chacune garde ses lignes, ses places et ses images retirées ; on la renomme en cliquant sur son titre.
 - Avec un dossier : les images restent où elles sont, rien n'est copié. Il faut rouvrir le dossier pour les revoir.
-- **Packs d'images** : la liste vient d'internet. Cliquer sur un pack le télécharge s'il le faut et crée une tier list. Un pack téléchargé s'ouvre aussi sans internet.
+- **Packs d'images** : la liste vient d'internet. On en coche un ou plusieurs, ils sont téléchargés s'il le faut et leurs images vont dans la même tier list. On peut aussi ajouter un pack à une tier list commencée. Un pack téléchargé s'ouvre aussi sans internet.
 - Tout est enregistré au fur et à mesure (stockage local de la fenêtre). Le classement d'avant la 0.3.0 est repris comme première tier list.
 - Export PNG : fenêtre « Enregistrer sous ».
 - Besoin d'internet : le style (Bootstrap) et les icônes (Font Awesome) sont chargés depuis un CDN.
